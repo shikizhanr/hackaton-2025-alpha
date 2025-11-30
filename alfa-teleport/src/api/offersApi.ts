@@ -2,12 +2,6 @@ import type { Offer, OffersResponse, ClientInfo } from '../types';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL as string | undefined;
 
-// если нет урла бэка — включаем моки
-const USE_MOCKS = !API_BASE_URL;
-
-function mockDelay(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 // ---------- типы под ответ FastAPI ----------
 
@@ -69,106 +63,39 @@ function mapBackendToOffersResponse(payload: BackendResponse): OffersResponse {
   };
 }
 
-// ---------- МОКИ, если бэк не подключен ----------
-
-async function fetchOffersMock(clientId: string): Promise<OffersResponse> {
-  await mockDelay(700);
-
-  const offers: Offer[] = [
-    {
-      id: 'ref-1',
-      kind: 'Рефинансирование',
-      title: 'Платите в 2 раза меньше',
-      subtitle: 'Объединим кредиты и снизим ежемесячный платёж',
-      description:
-        'Перенесём ваши действующие кредиты в Альфа-Банк, снизим ставку и сделаем один комфортный платёж вместо нескольких.',
-      rate: 11.5,
-      termMonths: 60,
-      amountFrom: 200_000,
-      amountTo: 3_000_000,
-      highlight: 'Снижение общей переплаты и одного платежа вместо нескольких.',
-    },
-    {
-      id: 'inv-1',
-      kind: 'Инвестиции',
-      title: 'Инвестиции под контролем',
-      subtitle: 'Готовое решение для аккуратного роста капитала',
-      description:
-        'Подбор консервативной инвестиционной стратегии с учётом профиля клиента. Надёжные инструменты и диверсификация рисков.',
-      rate: 9.8,
-      termMonths: 24,
-      amountFrom: 50_000,
-      amountTo: 1_000_000,
-      highlight: 'Лучше депозита при контролируемом уровне риска.',
-    },
-    {
-      id: 'card-travel-1',
-      kind: 'Кредитная карта',
-      title: 'Alfa Travel',
-      subtitle: 'Путешествия выгоднее',
-      description:
-        'До 10% милями за авиабилеты и отели, бесплатная страховка в поездках и доступ в бизнес-залы.',
-      rate: 11.99,
-      termMonths: 36,
-      amountFrom: 10_000,
-      amountTo: 300_000,
-      highlight: 'Кэшбэк милями за каждую покупку.',
-    },
-    {
-      id: 'cash-loan-1',
-      kind: 'Кредит наличными',
-      title: 'Деньги на любые цели',
-      subtitle: 'Одобрение за 2 минуты',
-      description:
-        'Нужен только паспорт. Деньги поступят на карту сразу после одобрения в приложении.',
-      rate: 15.9,
-      termMonths: 60,
-      amountFrom: 50_000,
-      amountTo: 1_000_000,
-      highlight: 'Быстрое решение без лишних документов.',
-    },
-  ];
-
-  return { clientId, offers };
-}
-
 export async function fetchOffers(clientId: string): Promise<OffersResponse> {
   if (!clientId.trim()) {
     throw new Error('ID клиента не может быть пустым');
   }
+  if (!API_BASE_URL) {
+    throw new Error('VITE_API_BASE_URL is not defined');
+  }
+  const base = API_BASE_URL.replace(/\/$/, '');
+  const url = `${base}/api/predict/${encodeURIComponent(clientId)}`;
 
-  // если указан адрес бэка — используем ТОЛЬКО его
-  if (API_BASE_URL && !USE_MOCKS) {
-    const base = API_BASE_URL.replace(/\/$/, '');
-    const url = `${base}/api/predict/${encodeURIComponent(clientId)}`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+    },
+  });
 
-    const res = await fetch(url, {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
-      },
-    });
-
-    if (!res.ok) {
-      let detail = '';
-      try {
-        const errorBody = await res.json();
-        detail =
-          typeof (errorBody as any).detail === 'string'
-            ? (errorBody as any).detail
-            : JSON.stringify((errorBody as any).detail);
-      } catch {
-        // ignore
-      }
-      throw new Error(
-        detail || `Ошибка сервера: ${res.status} ${res.statusText}`,
-      );
+  if (!res.ok) {
+    let detail = '';
+    try {
+      const errorBody = await res.json();
+      detail =
+        typeof (errorBody as any).detail === 'string'
+          ? (errorBody as any).detail
+          : JSON.stringify((errorBody as any).detail);
+    } catch {
+      // ignore
     }
-
-    const data = (await res.json()) as BackendResponse;
-    return mapBackendToOffersResponse(data);
+    throw new Error(
+      detail || `Ошибка сервера: ${res.status} ${res.statusText}`,
+    );
   }
 
-  // иначе — моки (локальный режим)
-  return fetchOffersMock(clientId);
+  const data = (await res.json()) as BackendResponse;
+  return mapBackendToOffersResponse(data);
 }
